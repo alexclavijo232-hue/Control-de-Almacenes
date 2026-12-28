@@ -186,12 +186,9 @@
 
     <!-- Acciones de datos en el pie del sidebar -->
     <div class="p-4 border-t border-white/10 space-y-2">
-      <button onclick="confirmarRestaurarDemo()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-medium text-indigo-100 transition">
-        <i class="fa-solid fa-rotate-left"></i>
-        <span>Restaurar Datos Demo</span>
-      </button>
-      <div class="text-[10px] text-center text-indigo-200/60">
-        Guardado local automático activo
+      <div class="flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-white/10 text-xs font-medium text-indigo-100">
+        <span id="sbPunto" style="width:9px;height:9px;border-radius:50%;background:#9ca3af"></span>
+        <span id="sbEstado">Sin conexión con Supabase</span>
       </div>
     </div>
   </aside>
@@ -4019,6 +4016,7 @@
   const version = {}, enviado = {};
   let listo = false, pendientes = 0, cola = Promise.resolve();
 
+  function estado(texto, color) { $('sbEstado').textContent = texto; $('sbPunto').style.background = color; }
   let basesListas;
   const restaurarOriginal = restaurarBasesGuardadas;
   restaurarBasesGuardadas = () => (basesListas = restaurarOriginal());
@@ -4046,9 +4044,9 @@
 
   function sincronizar() {
     if (!listo) return;
-    pendientes++;
-    cola = cola.then(async () => { for (const c of CLAVES) await subir(c); })
-      .catch(e => showToast('No se guardó en la nube: ' + e.message, 'error'))
+    pendientes++; estado('Guardando en Supabase...', '#facc15');
+    cola = cola.then(async () => { for (const c of CLAVES) await subir(c); estado('Conectado con Supabase', '#22c55e'); })
+      .catch(e => { estado('Error: no se guardó en la nube', '#ef4444'); showToast('No se guardó en la nube: ' + e.message, 'error'); })
       .finally(() => pendientes--);
   }
 
@@ -4070,6 +4068,7 @@
     state.unidadesOC = state.unidadesOC || {};
     indexarBases(); guardarOriginal(); refreshAllViews();
     listo = true;
+    estado('Conectado con Supabase', '#22c55e');
     $('sbLogin').style.display = 'none';
     if (data.length < CLAVES.length) sincronizar();   // primera vez: sube los datos de este navegador
   }
