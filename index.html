@@ -1989,6 +1989,14 @@
       });
     }
 
+    // Meses (AAAA-MM) que tienen recepciones o vehículos programados
+    function mesesConDatos() {
+      const recibidos = state.recepciones.map(r => String(r.fecha || '').slice(0, 7));
+      const programados = Object.keys(state.vehProgramados || {}).filter(m => Number(state.vehProgramados[m]) > 0);
+      const meses = [...new Set([...recibidos, ...programados])].filter(m => /^\d{4}-\d{2}$/.test(m)).sort();
+      return meses.length ? meses : [hoyISO().slice(0, 7)];
+    }
+
     function etiquetaMes(m) {
       return `${['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'][Number(m.slice(5)) - 1]} ${m.slice(2, 4)}`;
     }
@@ -2091,7 +2099,7 @@
 
         // 1. Vehículos Programados vs No Programados (Barras)
         destroyChart('vehProg');
-        const meses = mesesDeRecepcion();
+        const meses = mesesConDatos();
         const mesesLabels = meses.map(etiquetaMes);
         const recsMes = meses.map(m => state.recepciones.filter(r => String(r.fecha || '').startsWith(m)));
         const progBase = meses.map(m => Number(state.vehProgramados?.[m] || 0));
@@ -2975,7 +2983,7 @@
         x.oc.toLowerCase().includes(f) ||
         x.area.toLowerCase().includes(f) ||
         (x.completa ? 'completa' : 'pendiente').includes(f)
-      );
+      ).sort((a, b) => String(a.oc).localeCompare(String(b.oc), 'es', { numeric: true, sensitivity: 'base' }));
 
       document.getElementById('tablaRecepcionesBody').innerHTML = filas.length
         ? filas.map(x => `
@@ -3360,7 +3368,7 @@
         f.estibados += Number(e.cantidad || 0);
         f.totalEstibado += Number(e.total ?? (e.cantidad || 0) * (rec.cantPorPaq || 0));
       });
-      return Object.values(map).map(x => {
+      return Object.values(map).sort((a, b) => String(a.oc).localeCompare(String(b.oc), 'es', { numeric: true, sensitivity: 'base' })).map(x => {
         const totalPendiente = Math.max(0, redondear(x.totalRecibida - x.totalEstibado));
         const completo = x.totalRecibida > 0 && totalPendiente === 0;
         const pendientes = completo ? 0 : Math.max(0, redondear(x.recibidos - x.estibados));
