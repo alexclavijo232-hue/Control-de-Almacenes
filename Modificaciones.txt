@@ -1,0 +1,2 @@
+Estiba: En la ventana de los registros quitar el campo GR.
+Dashboard Estiba: El grafico Paquetes estibados que sea por mes para saber cuantos paquetes se estiba cada mes
