@@ -980,8 +980,11 @@
             <input id="recFecha" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">2. Área (Auto AFE)</label>
-            <input id="recArea" type="text" readonly value="General" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-navy text-sm" />
+            <label class="block text-xs font-semibold text-slate-600 mb-1">2. Área (Auto AFE, editable)</label>
+            <select id="recArea" onchange="document.getElementById('recAreaAviso').textContent = ''" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold text-navy text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+              <option>Perforación</option><option>Pulling</option><option>Workover</option><option>Producción</option><option>Mantenimiento</option><option>Facilidades</option><option selected>General</option>
+            </select>
+            <p id="recAreaAviso" class="mt-1 text-[11px] text-amber-600"></p>
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">3. Placa Vehículo *</label>
@@ -2134,12 +2137,12 @@
 
         // 2. Recepciones por Área (Circular)
         destroyChart('areaPie');
-        const areasOrden = ['Perforación', 'Pulling', 'Workover', 'Facilidades'];
+        const areasOrden = ['Perforación', 'Pulling', 'Workover', 'Producción', 'Mantenimiento', 'Facilidades'];
         const areaCounts = areasOrden.map(a => state.recepciones.filter(r => (r.area || 'Perforación').includes(a)).length);
         const otrosArea = state.recepciones.filter(r => !areasOrden.some(a => (r.area || 'Perforación').includes(a))).length;
         const pieLabels = [...areasOrden, 'Otros'];
         const pieData = [...areaCounts, otrosArea];
-        const pieColors = ['#4f46e5', '#2563eb', '#10b981', '#f59e0b', '#94a3b8'];
+        const pieColors = ['#4f46e5', '#2563eb', '#10b981', '#8b5cf6', '#ec4899', '#f59e0b', '#94a3b8'];
 
         charts['areaPie'] = new Chart(document.getElementById('chartRecepcionesArea'), {
           type: 'pie',
@@ -2324,7 +2327,7 @@
       });
 
       // 2. Estibado y por estibar por área (Barra apilada horizontal)
-      const areasOrden = ['Perforación', 'Pulling', 'Workover', 'Facilidades'];
+      const areasOrden = ['Perforación', 'Pulling', 'Workover', 'Producción', 'Mantenimiento', 'Facilidades'];
       const estPorArea = areasOrden.map(a => {
         const recsArea = state.recepciones.filter(r => (r.area || 'Perforación').includes(a));
         const ids = new Set(recsArea.map(r => r.id)), ocs = new Set(recsArea.map(r => r.oc));
@@ -2525,10 +2528,33 @@
       });
     }
 
+    const AREAS_RECEPCION = ['Perforación', 'Pulling', 'Workover', 'Producción', 'Mantenimiento', 'Facilidades', 'General'];
+    const AREAS_POR_AFE = {
+      '8010004': ['Mantenimiento', 'Producción', 'Pulling'],
+      '8010005': ['Pulling'],
+      '8010007': ['Producción'],
+      '8020001': ['Workover'], '8020002': ['Workover'], '8020004': ['Workover'],
+      '8020003': ['Perforación'], '8020005': ['Perforación'], '8020006': ['Perforación']
+    };
+
+    // Áreas compatibles con todos los AFE conocidos de los ítems
+    function areasPosibles(items) {
+      const listas = items.map(it => AREAS_POR_AFE[String(it.afe || '').trim().slice(0, 7)]).filter(Boolean);
+      return listas.length ? listas.reduce((a, b) => a.filter(x => b.includes(x))) : [];
+    }
+
     function determinarAreaPorAFE(items) {
-      const afesPerforacion = ['8020003', '8020005', '8020006'];
-      const tienePerf = items.some(it => afesPerforacion.includes(String(it.afe || '').trim()));
-      return tienePerf ? 'Perforación' : 'General';
+      const posibles = areasPosibles(items);
+      return posibles.length === 1 ? posibles[0] : 'General';
+    }
+
+    function ponerAreaRecepcion(area, items) {
+      const campo = document.getElementById('recArea');
+      if (![...campo.options].some(o => o.value === area)) campo.add(new Option(area, area));
+      campo.value = area;
+      const posibles = areasPosibles(items);
+      document.getElementById('recAreaAviso').textContent = area !== 'General' ? ''
+        : posibles.length > 1 ? `Elige el área: ${posibles.join(', ')}.` : 'No se identificó por AFE. Elige el área.';
     }
 
     function abrirModalRecepcion(ocLabel = 'MANUAL', items = []) {
@@ -2537,7 +2563,7 @@
       if (!document.getElementById('recFecha').value) {
         document.getElementById('recFecha').value = hoyISO();
       }
-      document.getElementById('recArea').value = determinarAreaPorAFE(items);
+      ponerAreaRecepcion(determinarAreaPorAFE(items), items);
       const tbody = document.getElementById('recItemsBody');
       itemsModalRec = items;
       document.getElementById('recAvisoUnidades').classList.toggle('hidden', !items.some(it => it.porUnidades));
@@ -2878,7 +2904,7 @@
 
       cerrarModalVerificarRecepciones();
       abrirModalRecepcion(r.oc + ' (Editando)', itemsParaMostrar);
-      document.getElementById('recArea').value = r.area || determinarAreaPorAFE(itemsParaMostrar);
+      ponerAreaRecepcion(r.area && r.area !== 'General' ? r.area : determinarAreaPorAFE(itemsParaMostrar), itemsParaMostrar);
     }
 
 
@@ -2907,7 +2933,7 @@
         }
         const completa = pendiente === 0 && recibida > 0;
         const avance = completa ? 100 : solicitada > 0 ? Math.min(99, Math.floor((1 - pendiente / solicitada) * 100)) : 0;
-        const area = determinarAreaPorAFE(lineas) === 'Perforación' ? 'Perforación' : (areaExplicit || 'General');
+        const area = areaExplicit && areaExplicit !== 'General' ? areaExplicit : determinarAreaPorAFE(lineas);
         result[oc] = { oc, solicitada, recibida, area, pendiente, avance, completa };
       });
       return result;
@@ -3974,7 +4000,20 @@
       XLSX.writeFile(wb, filename);
     }
 
+    // Asigna el área a las recepciones sin identificar, cuando su AFE señala una sola
+    function corregirAreas() {
+      let cambios = 0;
+      state.recepciones.forEach(r => {
+        if (r.area && r.area !== 'General') return;
+        let area = determinarAreaPorAFE(r.items || []);
+        if (area === 'General' && !areasPosibles(r.items || []).length) area = determinarAreaPorAFE(getLineasOC(String(r.oc || '').toUpperCase()));
+        if (area !== 'General') { r.area = area; cambios++; }
+      });
+      if (cambios) saveState();
+    }
+
     function refreshAllViews() {
+      corregirAreas();
       actualizarInfoBaseOC();
       actualizarInfoBaseReq();
       renderDashboard();
@@ -4094,7 +4133,7 @@
     listo = true;
     estado('Conectado con Supabase', '#22c55e');
     $('sbLogin').style.display = 'none';
-    if (data.length < CLAVES.length) sincronizar();   // primera vez: sube los datos de este navegador
+    sincronizar();   // sube solo lo nuevo: primera carga o áreas corregidas
   }
 
   $('sbOlvido').onclick = () => { $('sbMsg').textContent = 'Pide al administrador que restablezca tu contraseña.'; };
