@@ -3750,6 +3750,7 @@
     }
 
     function renderTablaFactores() {
+      renderTablaSaldos(); // las unidades de Control de Saldos dependen de los factores
       document.getElementById('tablaFactoresBody').innerHTML = state.factores.map(f => `
         <tr class="hover:bg-slate-50/70">
           <td class="p-3 font-bold text-navy">${f.codigo}</td>
@@ -3797,8 +3798,21 @@
       }
     }
 
+    // Tubing, tubería y caños en metros o pies: se comparan en unidades según la opción Factor
+    function saldoComparado(item) {
+      const tubular = esMaterialPorUnidades(item);
+      const f = tubular && state.factores.find(x => claveNumero(x.codigo) === claveNumero(item.codigo));
+      if (!f || !(f.metros > 0) || !(f.unidades > 0)) {
+        return { enUnidades: false, sinFactor: tubular, sistema: item.stockSistema, fisico: item.stockFisico };
+      }
+      const metros = /^(FT|PIE|PIES)$/i.test(item.unidad) ? item.stockSistema * 0.3048 : item.stockSistema;
+      const sistema = Math.round(metros * f.unidades / f.metros);
+      return { enUnidades: true, sinFactor: false, sistema, fisico: item.stockFisicoUnd ?? sistema };
+    }
+
     function actualizarStockFisico(idx, val) {
-      state.saldosAFE[idx].stockFisico = num({ value: val });
+      const item = state.saldosAFE[idx];
+      item[saldoComparado(item).enUnidades ? 'stockFisicoUnd' : 'stockFisico'] = num({ value: val });
       saveState();
       renderTablaSaldos();
     }
@@ -3815,7 +3829,8 @@
         .filter(item => item.codigo.toLowerCase().includes(q) || item.descripcion.toLowerCase().includes(q));
 
       document.getElementById('tablaSaldosBody').innerHTML = rows.map(item => {
-        const diff = Number((item.stockFisico - item.stockSistema).toFixed(2));
+        const c = saldoComparado(item);
+        const diff = Number((c.fisico - c.sistema).toFixed(2));
         const badge = diff === 0
           ? `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700">Cuadrado</span>`
           : diff > 0
@@ -3827,11 +3842,11 @@
             <td class="p-3 font-semibold text-navy">${item.codigo}</td>
             <td class="p-3 text-slate-600">${item.descripcion}</td>
             <td class="p-3 text-center">${item.unidad}</td>
-            <td class="p-3 text-right font-medium">${fmt(item.stockSistema)}</td>
+            <td class="p-3 text-right font-medium">${fmt(item.stockSistema)}${c.enUnidades ? `<div class="text-[10px] font-semibold text-indigo-700">${fmt(c.sistema)} UND</div>` : c.sinFactor ? '<div class="text-[10px] font-normal text-amber-600">Sin factor</div>' : ''}</td>
             <td class="p-3 text-right">
-              <input type="text" inputmode="decimal" value="${fmt(item.stockFisico, 6)}" onchange="actualizarStockFisico(${item.idx}, this.value)" class="num-miles w-24 px-2 py-1 rounded-lg border border-slate-200 text-right font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+              <input type="text" inputmode="decimal" value="${fmt(c.fisico, 6)}" onchange="actualizarStockFisico(${item.idx}, this.value)" class="num-miles w-24 px-2 py-1 rounded-lg border border-slate-200 text-right font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-none" />${c.enUnidades ? '<div class="text-[10px] text-indigo-700">UND</div>' : ''}
             </td>
-            <td class="p-3 text-right font-bold ${diff === 0 ? 'text-slate-500' : diff > 0 ? 'text-blue-600' : 'text-red-600'}">${diff > 0 ? '+' : ''}${fmt(diff)}</td>
+            <td class="p-3 text-right font-bold ${diff === 0 ? 'text-slate-500' : diff > 0 ? 'text-blue-600' : 'text-red-600'}">${diff > 0 ? '+' : ''}${fmt(diff)}${c.enUnidades ? ' UND' : ''}</td>
             <td class="p-3 text-center">${badge}</td>
           </tr>
         `;
@@ -3888,15 +3903,20 @@
     }
 
     function exportarSaldosExcel() {
-      const data = state.saldosAFE.map(i => ({
-        Código: i.codigo,
-        Descripción: i.descripcion,
-        Unidad: i.unidad,
-        'Stock Sistema': i.stockSistema,
-        'Stock Físico': i.stockFisico,
-        Diferencia: Number((i.stockFisico - i.stockSistema).toFixed(2)),
-        Estado: i.stockFisico === i.stockSistema ? 'Cuadrado' : i.stockFisico > i.stockSistema ? 'Sobrante' : 'Faltante'
-      }));
+      const data = state.saldosAFE.map(i => {
+        const c = saldoComparado(i), diff = Number((c.fisico - c.sistema).toFixed(2));
+        return {
+          Código: i.codigo,
+          Descripción: i.descripcion,
+          Unidad: i.unidad,
+          'Stock Sistema': i.stockSistema,
+          'Stock Sistema (UND)': c.enUnidades ? c.sistema : '',
+          'Stock Físico': c.fisico,
+          'Comparado en': c.enUnidades ? 'UND' : i.unidad,
+          Diferencia: diff,
+          Estado: diff === 0 ? 'Cuadrado' : diff > 0 ? 'Sobrante' : 'Faltante'
+        };
+      });
       const ws = hojaExcel(data);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Saldos_AFE');
