@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
   <!-- SheetJS (xlsx) para importación/exportación de Excel/CSV -->
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 
   <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
@@ -525,6 +525,7 @@
         <div class="saas-card p-5">
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
             <h3 class="text-base font-bold text-navy">Historial de OC</h3>
+            <input id="filtroRecCodigo" type="text" oninput="renderTablaRecepciones()" placeholder="Filtrar por código de material..." class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs w-full sm:w-64 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
             <input id="filtroRecepciones" type="text" oninput="renderTablaRecepciones()" placeholder="Filtrar por N° OC, área o estado..." class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs w-full sm:w-64 focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
           <div class="overflow-x-auto">
@@ -878,7 +879,7 @@
           <!-- KPIs del Reporte -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <p class="text-[11px] font-semibold text-slate-500 uppercase">OC Atendidas</p>
+              <p class="text-[11px] font-semibold text-slate-500 uppercase">Unidades Recibidas</p>
               <p id="repKpiOC" class="font-kpi text-2xl font-bold text-navy mt-1">0</p>
             </div>
             <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
@@ -936,7 +937,14 @@
 
           <!-- Tabla Resumen Estiba -->
           <div>
-            <h3 class="text-sm font-bold text-navy mb-2">2. Estado Consolidado de Estiba por OC (FOR)</h3>
+            <h3 class="text-sm font-bold text-navy mb-2">2. Avance de las FOR Estibadas en el Mes</h3>
+            <div class="overflow-x-auto"><table class="w-full text-xs text-left">
+              <thead class="bg-slate-100 text-slate-600 uppercase text-[10px]"><tr><th class="p-2.5">OC (FOR)</th><th class="p-2.5 text-right">Paq. estibados en el mes</th><th class="p-2.5 text-right">Total estibado en el mes</th><th class="p-2.5 text-right">Total recibida</th><th class="p-2.5 text-right">% Avance acumulado</th></tr></thead>
+              <tbody id="repEstibaMesBody" class="divide-y divide-slate-100"></tbody>
+            </table></div>
+          </div>
+          <div>
+            <h3 class="text-sm font-bold text-navy mb-2">3. Consolidado General de Estiba por OC (FOR)</h3>
             <div class="overflow-x-auto border border-slate-200 rounded-xl">
               <table class="w-full text-xs text-left">
                 <thead class="bg-slate-100 text-slate-600 uppercase text-[10px]">
@@ -3012,7 +3020,12 @@
     function renderTablaRecepciones() {
       const f = (document.getElementById('filtroRecepciones')?.value || '').toLowerCase();
       const resumenMap = getResumenOCMap();
-      const filas = Object.values(resumenMap).filter(x =>
+      const codigo = (document.getElementById('filtroRecCodigo')?.value || '').trim().toUpperCase();
+      const tieneCodigo = oc => !codigo || [
+        ...state.recepciones.filter(r => claveNumero(r.oc) === claveNumero(oc)).flatMap(r => r.items || []),
+        ...(indiceBases.baseOC.get(claveNumero(oc)) || [])
+      ].some(i => String(i.codigo || '').toUpperCase().includes(codigo));
+      const filas = Object.values(resumenMap).filter(x => tieneCodigo(x.oc)).filter(x =>
         x.oc.toLowerCase().includes(f) ||
         x.area.toLowerCase().includes(f) ||
         (x.completa ? 'completa' : 'pendiente').includes(f)
@@ -3903,6 +3916,37 @@
     }
 
     // Exporta todos los registros con las mismas columnas de la tabla en pantalla
+    // Resumen en Excel: barra de avance y estado con los colores del sistema
+    const barraAvance = pct => '█'.repeat(Math.floor(pct / 10)) + '░'.repeat(10 - Math.floor(pct / 10)) + ` ${pct}%`;
+
+    function hojaResumen(filas) {
+      const ws = XLSX.utils.json_to_sheet(filas);
+      const titulos = Object.keys(filas[0] || {});
+      filas.forEach((fila, f) => {
+        const completa = /^complet/i.test(fila.Estado);
+        const pintar = (nombre, estilo) => {
+          const c = titulos.indexOf(nombre);
+          if (c >= 0) ws[XLSX.utils.encode_cell({ r: f + 1, c })].s = estilo;
+        };
+        pintar('Avance', { font: { color: { rgb: completa ? '10B981' : 'D4A900' } } });
+        pintar('Estado', { fill: { patternType: 'solid', fgColor: { rgb: completa ? '10B981' : 'FFD100' } },
+          font: { bold: true, color: { rgb: completa ? 'FFFFFF' : '1E1E3F' } }, alignment: { horizontal: 'center' } });
+      });
+      return ws;
+    }
+
+    function filasAvanceEstiba() {
+      const tabla = document.getElementById('tablaEstibaAvanceOCBody').closest('table');
+      const titulos = [...tabla.querySelectorAll('thead th')].map(c => c.textContent.trim());
+      return [...tabla.querySelectorAll('tbody tr')].filter(tr => tr.cells.length === titulos.length).map(tr =>
+        Object.fromEntries(titulos.map((t, i) => {
+          let v = tr.cells[i].textContent.replace(/\s+/g, ' ').trim();
+          if (t === 'Avance') v = barraAvance(parseInt(v, 10) || 0);
+          else if (i > 0 && /^-?[\d,]+(\.\d+)?$/.test(v)) v = Number(v.replace(/,/g, ''));
+          return [t, v];
+        }).filter(([t]) => t !== 'Registrar')));
+    }
+
     function exportarRegistros(tipo) {
       const cfg = {
         recepcion: ['Recepciones', 'filtroVerificarRec', 'modalVerificarRecepciones', renderModalVerificarRecepciones, state.recepciones],
@@ -3952,13 +3996,14 @@
         XLSX.utils.book_append_sheet(wb, ws, hoja);
       };
       if (tipo === 'recepcion') {
-        agregar('Resumen', hojaExcel(Object.values(getResumenOCMap())
+        agregar('Resumen', hojaResumen(Object.values(getResumenOCMap())
           .sort((a, b) => String(a.oc).localeCompare(String(b.oc), 'es', { numeric: true }))
           .map(x => ({
             'N° OC': x.oc, 'Área': x.area, 'Cantidad Solicitada': x.solicitada, 'Cantidad Recibida': x.recibida,
-            Pendiente: x.pendiente, 'Avance (%)': x.avance, Estado: x.completa ? 'Completa' : 'Pendiente'
+            Pendiente: x.pendiente, Avance: barraAvance(Math.floor(x.avance)), Estado: x.completa ? 'Completa' : 'Pendiente'
           }))));
-      } else agregar(nombre, XLSX.utils.aoa_to_sheet([columnas.map(i => titulos[i]), ...filas]));
+      } else if (tipo === 'estiba') agregar('Resumen', hojaResumen(filasAvanceEstiba()));
+      else agregar(nombre, XLSX.utils.aoa_to_sheet([columnas.map(i => titulos[i]), ...filas]));
       if (detalle.length) agregar('Detalle de ítems', XLSX.utils.json_to_sheet(detalle));
       XLSX.writeFile(wb, `Registros_${nombre}_${hoyISO()}.xlsx`);
     }
@@ -4014,7 +4059,7 @@
       const totalEstAll = resumenEst.reduce((s, x) => s + x.estibados, 0);
       const pct = totalRecAll > 0 ? Math.round((totalEstAll / totalRecAll) * 100) : 0;
 
-      document.getElementById('repKpiOC').textContent = fmt(recs.length);
+      document.getElementById('repKpiOC').textContent = fmt(redondear(recs.reduce((s, r) => s + Number(r.total || 0), 0)));
       document.getElementById('repKpiPaqRec').textContent = fmt(paqRec);
       document.getElementById('repKpiAvance').textContent = pct + '%';
       document.getElementById('repKpiTiempo').textContent = fmt(tProm) + ' min';
@@ -4035,6 +4080,16 @@
           `).join('')
         : `<tr><td colspan="7" class="p-4 text-center text-slate-400">Sin recepciones en este periodo.</td></tr>`;
 
+      const delMes = state.estibas.filter(e => String(e.fecha || '').startsWith(prefix));
+      const filasMes = resumenEst.map(x => ({ x, lista: delMes.filter(e => e.oc === x.oc) })).filter(f => f.lista.length);
+      document.getElementById('repEstibaMesBody').innerHTML = filasMes.length ? filasMes.map(({ x, lista }) => `
+        <tr>
+          <td class="p-2.5 font-bold">${x.oc}</td>
+          <td class="p-2.5 text-right">${fmt(lista.reduce((s, e) => s + Number(e.cantidad || 0), 0))}</td>
+          <td class="p-2.5 text-right">${fmt(redondear(lista.reduce((s, e) => s + Number(e.total || 0), 0)))}</td>
+          <td class="p-2.5 text-right">${fmt(x.totalRecibida)}</td>
+          <td class="p-2.5 text-right font-bold">${x.pct}%</td>
+        </tr>`).join('') : '<tr><td colspan="5" class="p-4 text-center text-slate-400">Sin estibas en este periodo.</td></tr>';
       document.getElementById('repEstibaBody').innerHTML = resumenEst.map(x => `
         <tr>
           <td class="p-2.5 font-bold">${x.oc}</td>
