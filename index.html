@@ -726,11 +726,11 @@
             </div>
             <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-100 flex flex-col justify-center">
               <span class="text-[10px] font-semibold uppercase text-indigo-500">Factor (m / und)</span>
-              <span id="facPreviewMpu" class="font-kpi text-lg font-bold text-indigo-700">0.0000</span>
+              <span id="facPreviewMpu" class="font-kpi text-lg font-bold text-indigo-700">0.000</span>
             </div>
-            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-100 flex flex-col justify-center">
-              <span class="text-[10px] font-semibold uppercase text-emerald-600">Factor (und / m)</span>
-              <span id="facPreviewUpm" class="font-kpi text-lg font-bold text-emerald-700">0.0000</span>
+            <div class="flex flex-col justify-center">
+              <label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Comentario / Observación</label>
+              <input id="facComentario" type="text" maxlength="300" placeholder="Opcional" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
             </div>
             <div class="flex items-end">
               <button onclick="guardarFactor()" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm transition">
@@ -742,22 +742,28 @@
 
         <!-- Tabla Factores -->
         <div class="saas-card p-5">
-          <h3 class="text-base font-bold text-navy mb-4">Catálogo de Factores Registrados</h3>
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 class="text-base font-bold text-navy">Catálogo de Factores Registrados</h3>
+            <button type="button" onclick="abrirVentanaFactores()" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-borderSubtle text-xs font-semibold text-navy hover:bg-slate-50 shadow-sm"><i class="fa-solid fa-pen-to-square text-indigo-600"></i> Ventana Registros</button>
+          </div>
           <div class="overflow-x-auto">
             <table class="w-full text-xs text-left">
               <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] border-y border-slate-200">
                 <tr>
-                  <th class="p-3">Código</th>
+                  <th class="p-3">Fecha</th>
+<th class="p-3">Código</th>
                   <th class="p-3">Descripción</th>
                   <th class="p-3 text-right">Unidades (Físico)</th>
                   <th class="p-3 text-right">Metros (Sistema)</th>
                   <th class="p-3 text-right">Factor m/und</th>
-                  <th class="p-3 text-right">Factor und/m</th>
                   <th class="p-3 text-center">Acciones</th>
                 </tr>
               </thead>
               <tbody id="tablaFactoresBody" class="divide-y divide-slate-100"></tbody>
             </table>
+          </div>
+          <div class="flex justify-end mt-4">
+            <button type="button" onclick="guardarRegistroFactores()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"><i class="fa-solid fa-floppy-disk mr-1"></i> Guardar registro</button>
           </div>
         </div>
       </section>
@@ -3698,11 +3704,9 @@
       const und = num('facUnidades');
       const mts = num('facMetros');
       if (und > 0 && mts > 0) {
-        document.getElementById('facPreviewMpu').textContent = factorTxt(mts / und);
-        document.getElementById('facPreviewUpm').textContent = factorTxt(und / mts);
+        document.getElementById('facPreviewMpu').textContent = (mts / und).toFixed(3);
       } else {
-        document.getElementById('facPreviewMpu').textContent = '0.0000';
-        document.getElementById('facPreviewUpm').textContent = '0.0000';
+        document.getElementById('facPreviewMpu').textContent = '0.000';
       }
     }
 
@@ -3719,6 +3723,8 @@
 
       const item = {
         codigo, descripcion, unidades, metros,
+        comentario: document.getElementById('facComentario').value.trim(),
+        fecha: state.factores.find(f => f.codigo === codigo)?.fecha || hoyISO(),
         mPorUnd: Number((metros / unidades).toFixed(4)),
         undPorM: Number((unidades / metros).toFixed(4))
       };
@@ -3730,6 +3736,8 @@
       saveState();
       renderTablaFactores();
       showToast(`Factor ${idx >= 0 ? 'actualizado' : 'guardado'} para ${codigo}.`, 'success');
+      ['facCodigo', 'facDescripcion', 'facUnidades', 'facMetros', 'facComentario'].forEach(id => { document.getElementById(id).value = ''; });
+      previewFactor();
     }
 
     function editarFactor(codigo) {
@@ -3737,6 +3745,7 @@
       if (!f) return;
       document.getElementById('facCodigo').value = f.codigo;
       document.getElementById('facDescripcion').value = f.descripcion;
+      document.getElementById('facComentario').value = f.comentario || '';
       document.getElementById('facUnidades').value = fmt(f.unidades, 6);
       document.getElementById('facMetros').value = fmt(f.metros, 6);
       previewFactor();
@@ -3749,18 +3758,47 @@
       showToast('Factor eliminado.', 'info');
     }
 
+    const escaparHTML = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const fechaFactor = f => f.fecha ? f.fecha.split('-').reverse().join('/') : '—';
+
+    function ventanaSimple(titulo, contenido) {
+      const v = document.createElement('div');
+      v.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(15,23,42,.55);display:flex;padding:16px';
+      v.innerHTML = `<div class="bg-white rounded-2xl p-5 w-full max-w-3xl text-xs" style="margin:auto;max-height:85vh;overflow:auto">
+        <div class="flex justify-between gap-3 mb-3"><b class="text-sm text-navy">${titulo}</b><button type="button" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>${contenido}</div>`;
+      v.onclick = e => { if (e.target === v || e.target.closest('button')) v.remove(); };
+      document.body.appendChild(v);
+    }
+
+    function verNotaFactor(codigo) {
+      const f = state.factores.find(x => x.codigo === codigo);
+      ventanaSimple('Comentario — ' + escaparHTML(codigo), `<p>${escaparHTML(f?.comentario) || 'Sin comentario registrado.'}</p>`);
+    }
+
+    function abrirVentanaFactores() {
+      const filas = [...state.factores].sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || ''))).map(f =>
+        `<tr class="border-t border-slate-100"><td class="p-2">${fechaFactor(f)}</td><td class="p-2 font-bold">${escaparHTML(f.codigo)}</td><td class="p-2">${escaparHTML(f.descripcion)}</td><td class="p-2 text-right">${fmt(f.unidades)}</td><td class="p-2 text-right">${fmt(f.metros)}</td><td class="p-2 text-right">${Number(f.mPorUnd).toFixed(3)}</td><td class="p-2">${escaparHTML(f.comentario)}</td></tr>`).join('');
+      ventanaSimple('Registros de Factores', `<table class="w-full text-left"><thead><tr><th class="p-2">Fecha</th><th class="p-2">Código</th><th class="p-2">Descripción</th><th class="p-2">Und</th><th class="p-2">Metros</th><th class="p-2">m/und</th><th class="p-2">Comentario</th></tr></thead><tbody>${filas}</tbody></table>`);
+    }
+
+    function guardarRegistroFactores() {
+      saveState();
+      showToast('Registro de factores guardado.', 'success');
+    }
+
     function renderTablaFactores() {
       renderTablaSaldos(); // las unidades de Control de Saldos dependen de los factores
       document.getElementById('tablaFactoresBody').innerHTML = state.factores.map(f => `
         <tr class="hover:bg-slate-50/70">
-          <td class="p-3 font-bold text-navy">${f.codigo}</td>
+          <td class="p-3 whitespace-nowrap">${fechaFactor(f)}</td>
+<td class="p-3 font-bold text-navy">${f.codigo}</td>
           <td class="p-3 text-slate-600">${f.descripcion}</td>
           <td class="p-3 text-right">${fmt(f.unidades)}</td>
           <td class="p-3 text-right">${fmt(f.metros)}</td>
-          <td class="p-3 text-right font-bold text-indigo-700">${factorTxt(f.mPorUnd)}</td>
-          <td class="p-3 text-right font-bold text-emerald-700">${factorTxt(f.undPorM)}</td>
+          <td class="p-3 text-right font-bold text-indigo-700">${Number(f.mPorUnd).toFixed(3)}</td>
           <td class="p-3 text-center whitespace-nowrap">
-            <button onclick="editarFactor('${f.codigo}')" class="text-indigo-600 hover:text-indigo-800 p-1 mr-1"><i class="fa-solid fa-pen-to-square"></i></button>
+            <button onclick="verNotaFactor('${f.codigo}')" title="Ver comentario" class="${f.comentario ? 'text-amber-500' : 'text-slate-300'} p-1 mr-1"><i class="fa-solid fa-note-sticky"></i></button>
+              <button onclick="editarFactor('${f.codigo}')" class="text-indigo-600 hover:text-indigo-800 p-1 mr-1"><i class="fa-solid fa-pen-to-square"></i></button>
             <button onclick="eliminarFactor('${f.codigo}')" class="text-red-500 hover:text-red-700 p-1"><i class="fa-solid fa-trash-can"></i></button>
           </td>
         </tr>
@@ -3810,6 +3848,11 @@
       return { enUnidades: true, sinFactor: false, sistema, fisico: item.stockFisicoUnd ?? sistema };
     }
 
+    function guardarSustento(idx, campo, valor) {
+      state.saldosAFE[idx][campo] = valor.trim();
+      saveState();
+    }
+
     function actualizarStockFisico(idx, val) {
       const item = state.saldosAFE[idx];
       item[saldoComparado(item).enUnidades ? 'stockFisicoUnd' : 'stockFisico'] = num({ value: val });
@@ -3847,7 +3890,13 @@
               <input type="text" inputmode="decimal" value="${fmt(c.fisico, 6)}" onchange="actualizarStockFisico(${item.idx}, this.value)" class="num-miles w-24 px-2 py-1 rounded-lg border border-slate-200 text-right font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-none" />${c.enUnidades ? '<div class="text-[10px] text-indigo-700">UND</div>' : ''}
             </td>
             <td class="p-3 text-right font-bold ${diff === 0 ? 'text-slate-500' : diff > 0 ? 'text-blue-600' : 'text-red-600'}">${diff > 0 ? '+' : ''}${fmt(diff)}${c.enUnidades ? ' UND' : ''}</td>
-            <td class="p-3 text-center">${badge}</td>
+            <td class="p-3 text-center">${badge}${diff === 0 ? '' : `
+              <div class="flex gap-1 justify-center mt-1">
+                <select onchange="guardarSustento(${item.idx}, 'sustentoTipo', this.value)" aria-label="Tipo de documento" class="px-1 py-1 rounded-lg border border-slate-200 bg-white text-[11px]">
+                  <option value="">Sustento…</option>${['Nota de salida', 'Acta'].map(t => `<option${item.sustentoTipo === t ? ' selected' : ''}>${t}</option>`).join('')}
+                </select>
+                <input value="${escaparHTML(item.sustentoNum)}" onchange="guardarSustento(${item.idx}, 'sustentoNum', this.value)" placeholder="N°" aria-label="Número de documento" class="w-24 px-2 py-1 rounded-lg border border-slate-200 text-[11px]">
+              </div>`}</td>
           </tr>
         `;
       }).join('');
@@ -3877,7 +3926,12 @@
 
       const detalle = registros.flatMap(r => (r.items || []).map(i => {
         const base = { Fecha: r.fecha, [tipo === 'despacho' ? 'REQ' : 'FOR']: tipo === 'despacho' ? r.req : r.oc };
-        if (tipo === 'recepcion') base.GR = r.gr;
+        if (tipo === 'recepcion') {
+          base.GR = r.gr;
+          base['Hora Inicio'] = r.horaInicio || '';
+          base['Hora Fin'] = r.horaFin || '';
+          base['Tiempo Descarga (min)'] = r.duracionMin ?? '';
+        }
         base['Código'] = i.codigo || '';
         base['Descripción'] = i.descripcion || '';
         base.UND = i.unidad || buscarMaterial(i.codigo)?.unidad || '';
@@ -3897,7 +3951,14 @@
         ws['!autofilter'] = { ref: ws['!ref'] };
         XLSX.utils.book_append_sheet(wb, ws, hoja);
       };
-      agregar(nombre, XLSX.utils.aoa_to_sheet([columnas.map(i => titulos[i]), ...filas]));
+      if (tipo === 'recepcion') {
+        agregar('Resumen', hojaExcel(Object.values(getResumenOCMap())
+          .sort((a, b) => String(a.oc).localeCompare(String(b.oc), 'es', { numeric: true }))
+          .map(x => ({
+            'N° OC': x.oc, 'Área': x.area, 'Cantidad Solicitada': x.solicitada, 'Cantidad Recibida': x.recibida,
+            Pendiente: x.pendiente, 'Avance (%)': x.avance, Estado: x.completa ? 'Completa' : 'Pendiente'
+          }))));
+      } else agregar(nombre, XLSX.utils.aoa_to_sheet([columnas.map(i => titulos[i]), ...filas]));
       if (detalle.length) agregar('Detalle de ítems', XLSX.utils.json_to_sheet(detalle));
       XLSX.writeFile(wb, `Registros_${nombre}_${hoyISO()}.xlsx`);
     }
@@ -3914,7 +3975,9 @@
           'Stock Físico': c.fisico,
           'Comparado en': c.enUnidades ? 'UND' : i.unidad,
           Diferencia: diff,
-          Estado: diff === 0 ? 'Cuadrado' : diff > 0 ? 'Sobrante' : 'Faltante'
+          Estado: diff === 0 ? 'Cuadrado' : diff > 0 ? 'Sobrante' : 'Faltante',
+          'Documento sustento': diff === 0 ? '' : i.sustentoTipo || '',
+          'N° documento': diff === 0 ? '' : i.sustentoNum || ''
         };
       });
       const ws = hojaExcel(data);
