@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LogiControl Pro | Almacén e Importaciones</title>
+  <title>Control de Almacén e Importaciones</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -143,7 +143,7 @@
           <i class="fa-solid fa-warehouse text-white text-sm"></i>
         </div>
         <div>
-          <h1 class="font-display font-bold text-base leading-tight tracking-tight">LogiControl</h1>
+          <h1 class="font-display font-bold text-base leading-tight tracking-tight">Control de Almacén</h1>
           <p class="text-[11px] text-indigo-200/80">Almacén e Importaciones</p>
         </div>
       </div>
@@ -203,7 +203,7 @@
         <button onclick="toggleSidebar(true)" class="p-2 rounded-lg bg-surface text-navy hover:bg-slate-200">
           <i class="fa-solid fa-bars text-lg"></i>
         </button>
-        <span class="font-display font-bold text-navy text-base">LogiControl</span>
+        <span class="font-display font-bold text-navy text-base">Control de Almacén</span>
       </div>
       <span id="mobileTabLabel" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-600">Dashboard</span>
     </header>
@@ -829,7 +829,7 @@
       <section id="tab-reportes" class="tab-section hidden section-fade space-y-6">
         <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 no-print">
           <div>
-            <h2 class="text-2xl font-bold text-navy">Reporte Ejecutivo Mensual</h2>
+            <h2 class="text-2xl font-bold text-navy">Reporte de Recepciones de Importación y Estiba</h2>
             <p class="text-sm text-slate-500">Consolidado de recepciones y avance de estiba listo para imprimir en PDF o exportar a Excel.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -866,12 +866,12 @@
           <!-- Encabezado ejecutivo -->
           <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b-2 border-navy pb-4 gap-3">
             <div>
-              <span class="text-xs font-bold uppercase tracking-widest text-indigo-600">Informe Ejecutivo de Operaciones</span>
-              <h1 class="text-2xl font-bold text-navy mt-1">Control de Almacén e Importaciones</h1>
+              <span class="text-xs font-bold uppercase tracking-widest text-indigo-600">Informe Mensual</span>
+              <h1 class="text-2xl font-bold text-navy mt-1">Reporte de Recepciones de Importación y Estiba</h1>
               <p class="text-xs text-slate-500">Periodo Evaluado: <strong id="repPeriodoLabel" class="text-navy">Diciembre 2026</strong></p>
             </div>
             <div class="text-left sm:text-right text-xs text-slate-500">
-              <p class="font-bold text-navy text-sm">LogiControl Pro</p>
+              <p class="font-bold text-navy text-sm">Control de Almacén</p>
               <p>Generado el: <span id="repFechaGeneracion"></span></p>
             </div>
           </div>
@@ -879,7 +879,7 @@
           <!-- KPIs del Reporte -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <p class="text-[11px] font-semibold text-slate-500 uppercase">Unidades Recibidas</p>
+              <p class="text-[11px] font-semibold text-slate-500 uppercase">Vehículos Recibidos</p>
               <p id="repKpiOC" class="font-kpi text-2xl font-bold text-navy mt-1">0</p>
             </div>
             <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
@@ -903,14 +903,14 @@
                 <p class="text-xs font-semibold text-slate-500">Operaciones Konecranes 16T</p>
                 <p id="repKpiKone" class="font-kpi text-xl font-bold text-navy mt-0.5">0 descargas</p>
               </div>
-              <div class="w-10 h-10 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center"><i class="fa-solid fa-dolly"></i></div>
+              <div class="w-10 h-10 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><path d="M3 17V11h3V6h5l3 6v5M6 11h8M16 3v16h6"/><circle cx="6" cy="18" r="2"/><circle cx="12" cy="18" r="2"/></svg></div>
             </div>
             <div class="p-4 rounded-xl border border-slate-200 flex items-center justify-between">
               <div>
                 <p class="text-xs font-semibold text-slate-500">Operaciones Hyster 15T</p>
                 <p id="repKpiHyster" class="font-kpi text-xl font-bold text-navy mt-0.5">0 descargas</p>
               </div>
-              <div class="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fa-solid fa-truck-moving"></i></div>
+              <div class="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><path d="M3 17V11h3V6h5l3 6v5M6 11h8M16 3v16h6"/><circle cx="6" cy="18" r="2"/><circle cx="12" cy="18" r="2"/></svg></div>
             </div>
           </div>
 
@@ -4059,7 +4059,7 @@
       const totalEstAll = resumenEst.reduce((s, x) => s + x.estibados, 0);
       const pct = totalRecAll > 0 ? Math.round((totalEstAll / totalRecAll) * 100) : 0;
 
-      document.getElementById('repKpiOC').textContent = fmt(redondear(recs.reduce((s, r) => s + Number(r.total || 0), 0)));
+      document.getElementById('repKpiOC').textContent = fmt(recs.length);
       document.getElementById('repKpiPaqRec').textContent = fmt(paqRec);
       document.getElementById('repKpiAvance').textContent = pct + '%';
       document.getElementById('repKpiTiempo').textContent = fmt(tProm) + ' min';
