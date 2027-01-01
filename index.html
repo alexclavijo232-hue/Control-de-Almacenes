@@ -664,6 +664,10 @@
             <h3 id="estibaFormTitulo" class="text-base font-bold text-navy flex items-center gap-2">
               <i class="fa-solid fa-boxes-stacked text-indigo-600"></i> <span>Registrar Movimiento de Estiba</span>
             </h3>
+            <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-borderSubtle text-xs font-semibold text-navy hover:bg-slate-50 shadow-sm cursor-pointer">
+              <i class="fa-solid fa-file-arrow-up text-indigo-600"></i> Cargar Estibas
+              <input type="file" accept=".xlsx,.xls" class="hidden" onchange="cargarArchivoEstibas(this)">
+            </label>
             <button type="button" onclick="abrirModalVerificarEstiba()" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-borderSubtle text-xs font-semibold text-navy hover:bg-slate-50 shadow-sm transition">
               <i class="fa-solid fa-pen-to-square text-indigo-600"></i> Ventana Registros
             </button>
@@ -3617,6 +3621,84 @@
             <button type="button" onclick="eliminarEstiba('${e.id}')" class="text-red-500 hover:text-red-700 p-1.5" title="Eliminar" aria-label="Eliminar"><i class="fa-solid fa-trash-can"></i></button>
           </td>
         </tr>`).join('') : '<tr><td colspan="8" class="p-6 text-center text-slate-400">No hay registros de estiba que coincidan.</td></tr>';
+    }
+
+    // Convierte las filas del Excel "Registro de Estiba" en movimientos, sin repetir los ya guardados
+    function armarEstibas(filas) {
+      const norma = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+      const cab = filas.findIndex(f => f && Array.from(f, norma).includes('for') && Array.from(f, norma).includes('codigo'));
+      const nombres = cab < 0 ? [] : Array.from(filas[cab], norma);
+      const col = n => nombres.indexOf(n);
+      const faltan = ['fecha', 'codigo', 'for', 'cantidaddepaquetes', 'total'].filter(n => col(n) < 0);
+      if (faltan.length) return { faltan };
+      const minutos = v => typeof v === 'number' ? Math.round((v % 1) * 1440)
+        : /^\d{1,2}:\d{2}/.test(v || '') ? Number(v.split(':')[0]) * 60 + Number(v.split(':')[1].slice(0, 2)) : null;
+      const hora = m => m === null ? '' : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+      const fechaISO = v => typeof v === 'number' ? new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10)
+        : /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(v || '') ? v.split('/').reverse().map(x => x.padStart(2, '0')).join('-') : '';
+
+      const firma = (oc, fecha, codigo, total) => [claveNumero(oc), fecha, claveNumero(codigo), total].join('|');
+      const existentes = new Map();
+      state.estibas.forEach(e => (e.items || []).forEach(i => {
+        const k = firma(e.oc, e.fecha, i.codigo, i.total);
+        existentes.set(k, (existentes.get(k) || 0) + 1);
+      }));
+
+      const movs = new Map(), sinRecepcion = new Set();
+      let repetidas = 0, invalidas = 0;
+      filas.slice(cab + 1).forEach(f => {
+        const v = n => f?.[col(n)] ?? '';
+        const texto = n => String(v(n)).replace(/_x000D_/g, '').trim();
+        if (!texto('for') && !texto('codigo')) return;
+        const fecha = fechaISO(v('fecha')), total = Number(v('total')) || 0, codigo = texto('codigo');
+        let oc = texto('for').toUpperCase();
+        if (!fecha || !oc || total <= 0) { invalidas++; return; }
+        const recs = state.recepciones.filter(r => claveNumero(r.oc) === claveNumero(oc));
+        if (recs.length) oc = recs[0].oc; else sinRecepcion.add(oc);
+        const k = firma(oc, fecha, codigo, total);
+        if (existentes.get(k) > 0) { existentes.set(k, existentes.get(k) - 1); repetidas++; return; }
+        const deRec = recs.flatMap(r => r.items || []).find(i => claveNumero(i.codigo) === claveNumero(codigo));
+        const ini = minutos(v('horainicio')), fin = minutos(v('horafin'));
+        const clave = [fecha, oc, ini, fin, texto('tecnicoresponsable')].join('|');
+        const m = movs.get(clave) || { oc, fecha, responsable: texto('tecnicoresponsable'), rack: '', obs: '',
+          horaInicio: hora(ini), horaFin: hora(fin),
+          duracionMin: ini !== null && fin !== null ? (fin - ini + 1440) % 1440 : minutos(v('tiempo')) || 0,
+          estandar: 25, items: [] };
+        const obs = texto('comentarios');
+        if (obs && !m.obs.includes(obs)) m.obs = m.obs ? m.obs + '; ' + obs : obs;
+        m.items.push({ key: String(deRec?.linea || deRec?.codigo || codigo), codigo: deRec?.codigo || codigo,
+          descripcion: texto('descripcion'), unidad: deRec?.unidad || '', paquetes: Number(v('cantidaddepaquetes')) || 0,
+          porPaq: Number(v('cantidadxpaquete')) || 0, total });
+        movs.set(clave, m);
+      });
+      const base = Date.now();
+      const nuevas = [...movs.values()].map((m, n) => ({ id: `est-${base}-${n}`, ...m,
+        cantidad: redondear(m.items.reduce((s, i) => s + i.paquetes, 0)),
+        total: redondear(m.items.reduce((s, i) => s + i.total, 0)) }));
+      return { nuevas, repetidas, invalidas, sinRecepcion: [...sinRecepcion] };
+    }
+
+    async function cargarArchivoEstibas(input) {
+      const file = input.files[0];
+      if (!file) return;
+      try {
+        const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: 'array' });
+        const r = armarEstibas(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null }));
+        if (r.faltan) { showToast(`Faltan columnas: ${r.faltan.join(', ')}.`, 'error'); return; }
+        if (!r.nuevas.length) { showToast('No hay estibas nuevas en el archivo.', 'warning'); return; }
+        const aviso = `Se agregarán ${r.nuevas.length} movimientos de estiba.\nFilas ya registradas: ${r.repetidas}. Filas incompletas: ${r.invalidas}.`
+          + (r.sinRecepcion.length ? `\n\nFOR sin recepción registrada (no aparecerán en el avance hasta registrarla): ${r.sinRecepcion.join(', ')}` : '')
+          + '\n\n¿Continuar?';
+        if (!confirm(aviso)) return;
+        state.estibas.push(...r.nuevas);
+        saveState();
+        refreshAllViews();
+        showToast(`Estibas cargadas: ${r.nuevas.length} movimientos.`, 'success');
+      } catch (err) {
+        showToast('No se pudo leer el archivo de estibas.', 'error');
+      } finally {
+        input.value = '';
+      }
     }
 
     function guardarEstiba() {
