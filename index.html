@@ -688,7 +688,7 @@
                   <th class="p-3 text-right">Pendientes</th>
                   <th class="p-3 w-48">Avance</th>
                   <th class="p-3 text-center">Estado</th>
-                  <th class="p-3 text-center">Registrar</th>
+                  <th class="p-3 text-center">Acciones</th>
                 </tr>
               </thead>
               <tbody id="tablaEstibaAvanceOCBody" class="divide-y divide-slate-100"></tbody>
@@ -3464,7 +3464,8 @@
               ${x.totalPendiente === 0 ? 'Completo' : 'En Proceso'}
             </span>
           </td>
-          <td class="p-3 text-center">
+          <td class="p-3 text-center whitespace-nowrap">
+            <button type="button" data-oc="${esc(x.oc)}" onclick="verMaterialesFOR(this.dataset.oc)" title="Ver materiales" aria-label="Ver materiales de ${esc(x.oc)}" class="w-8 h-8 mr-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700"><i class="fa-solid fa-eye"></i></button>
             <button type="button" data-oc="${esc(x.oc)}" onclick="iniciarEstibaPorFOR(this.dataset.oc)" ${x.totalPendiente === 0 ? 'disabled' : ''}
               title="${x.totalPendiente === 0 ? 'Estiba completa' : 'Registrar estiba'}" aria-label="${x.totalPendiente === 0 ? 'Estiba completa' : 'Registrar estiba'} de ${esc(x.oc)}"
               class="w-8 h-8 rounded-lg transition ${x.totalPendiente === 0 ? 'bg-slate-100 text-slate-300 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700 text-white'}"><i class="fa-solid fa-pen-to-square"></i></button>
@@ -3497,7 +3498,7 @@
         const antiguo = claveDeRec[e.recepcionId];
         const lista = e.items || (antiguo ? [{ key: antiguo.k, paquetes: e.cantidad, total: e.cantidad * (antiguo.porPaq || 0) }] : []);
         lista.forEach(i => {
-          const x = map.get(i.key);
+          const x = map.get(i.key) || (i.codigo && [...map.values()].find(m => claveNumero(m.codigo) === claveNumero(i.codigo)));
           if (!x) return;
           x.estPaq += Number(i.paquetes || 0);
           x.estUnd = redondear(x.estUnd + Number(i.total || 0));
@@ -3699,6 +3700,21 @@
       } finally {
         input.value = '';
       }
+    }
+
+    function verMaterialesFOR(oc) {
+      const porCodigo = new Map();
+      getItemsEstiba(oc).forEach(i => {
+        const k = claveNumero(i.codigo) || i.descripcion;
+        const x = porCodigo.get(k);
+        if (!x) porCodigo.set(k, { ...i });
+        else { x.recUnd = redondear(x.recUnd + i.recUnd); x.estUnd = redondear(x.estUnd + i.estUnd); }
+      });
+      const filas = [...porCodigo.values()].map(i => `<tr class="border-t border-slate-100">
+        <td class="p-2 font-bold whitespace-nowrap">${escaparHTML(i.codigo || '—')}</td><td class="p-2">${escaparHTML(i.descripcion)}</td>
+        <td class="p-2 text-right">${fmt(i.recUnd)}</td><td class="p-2 text-right">${fmt(i.estUnd)}</td>
+        <td class="p-2 text-right font-bold">${fmt(Math.max(0, redondear(i.recUnd - i.estUnd)))}</td></tr>`).join('');
+      ventanaSimple('Materiales de ' + escaparHTML(oc), `<table class="w-full text-left"><thead><tr><th class="p-2">Código</th><th class="p-2">Descripción</th><th class="p-2 text-right">Recibida</th><th class="p-2 text-right">Estibada</th><th class="p-2 text-right">Pendiente</th></tr></thead><tbody>${filas}</tbody></table>`);
     }
 
     function guardarEstiba() {
@@ -4026,7 +4042,7 @@
           if (t === 'Avance') v = barraAvance(parseInt(v, 10) || 0);
           else if (i > 0 && /^-?[\d,]+(\.\d+)?$/.test(v)) v = Number(v.replace(/,/g, ''));
           return [t, v];
-        }).filter(([t]) => t !== 'Registrar')));
+        }).filter(([t]) => t !== 'Acciones')));
     }
 
     function exportarRegistros(tipo) {
